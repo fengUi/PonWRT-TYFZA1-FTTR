@@ -14,6 +14,8 @@ static void __attribute__((section(".entry_tail"), noinline)) rx_idle_put(volati
 	u32 count = mailbox[RTL_AX_RX_IDLE_COUNT];
 	volatile u32 *tag = uncached(addresses[id]);
 	*tag = 0;
+	/* Complete the clear before a new PCIe DMA may write this tag. */
+	(void)*tag;
 	*(u32 *)(memory + RTL_AX_RX_IDLE_IDS + count * 4) = id;
 	mailbox[RTL_AX_RX_IDLE_COUNT] = count + 1;
 }
@@ -57,8 +59,6 @@ static void __attribute__((noinline)) rx_work_recycle(volatile u32 *mailbox, u8 
 		*status = 0;
 		read = (read + 1) & 255;
 	}
-	/* Complete all cleared tags before pe_rxq refills RXBDs from idle pool. */
-	sync();
 	mailbox[RTL_AX_RX_WORK_READ] = read;
 }
 
@@ -500,8 +500,6 @@ void __attribute__((section(".rxq"), noinline)) pe_rxq(volatile u32 *mailbox, u3
 		slot = (slot + 1) & 255;
 	}
 	if (!captured) return;
-	/* One trailing readback drains all batched RXBD DDR writes before notify_rxdone. */
-	(void)((volatile u32 *)uncached(descriptors + ((slot - 1) & 255) * 8))[1];
 	sync();
 	mailbox[RTL_AX_RX_IDLE_COUNT] = count;
 	mailbox[RTL_AX_RX_WORK_WRITE] = write;

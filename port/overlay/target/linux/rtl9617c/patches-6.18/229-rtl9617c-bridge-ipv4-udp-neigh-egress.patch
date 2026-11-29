@@ -60,10 +60,11 @@
  		rcu_read_unlock();
 --- a/net/bridge/br_device.c
 +++ b/net/bridge/br_device.c
-@@ -16,7 +16,10 @@
+@@ -16,7 +16,11 @@
  #include <linux/netfilter_bridge.h>
  
  #include <linux/uaccess.h>
++#include <linux/bpf-cgroup.h>
 +#include <net/inet_sock.h>
 +#include <net/neighbour.h>
  #include <net/netdev_lock.h>
@@ -98,7 +99,7 @@
  }
  
  static bool br_local_udp_enqueue(struct net_bridge *br, struct sk_buff *skb)
-@@ -187,6 +199,38 @@
+@@ -187,6 +199,40 @@
  	return true;
  }
  
@@ -118,6 +119,8 @@
 +	rcu_read_lock_bh();
 +	qdisc = rcu_dereference_bh(netdev_get_tx_queue(dev, 0)->qdisc);
 +	if (dev->real_num_tx_queues != 1 || qdisc->enqueue || !(dev->flags & IFF_UP))
++		goto out;
++	if (cgroup_bpf_enabled(CGROUP_INET_EGRESS))
 +		goto out;
 +#ifdef CONFIG_NET_XGRESS
 +	if (rcu_access_pointer(dev->tcx_egress))

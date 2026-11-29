@@ -1,12 +1,14 @@
 --- a/net/ipv6/udp.c
 +++ b/net/ipv6/udp.c
-@@ -1534,6 +1534,11 @@
+@@ -1534,6 +1534,13 @@
  	if (daddr) {
  		if (ipv6_addr_v4mapped(daddr)) {
  			struct sockaddr_in sin;
 +
-+			if (!sin6 && !ipv6_only_sock(sk) &&
-+			    !cgroup_bpf_enabled(CGROUP_UDP4_SENDMSG))
++			if (!sin6 && !msg->msg_controllen &&
++			    !ipv6_only_sock(sk) &&
++			    !cgroup_bpf_enabled(CGROUP_UDP4_SENDMSG) &&
++			    !cgroup_bpf_enabled(CGROUP_UDP6_SENDMSG))
 +				return udp_sendmsg(sk, msg, len);
 +
  			sin.sin_family = AF_INET;
