@@ -199,7 +199,7 @@ static bool rtl_ax_rx_drain(struct rtl_ax_rx *rx, unsigned int number)
 	unsigned int count, index = 0x1218 + number * 4;
 	unsigned int hardware = (io->read32(io->ctx, index) >> 16) & 0x3ff;
 
-	for (count = 0; count < 128; count++) {
+	for (count = 0; count < 256; count++) {
 		struct rtl_ax_rx_packet packet = {};
 		unsigned int expected = rtl_ax_rx_next_tag(queue->tag), attempt, info;
 		bool old, replaced = false;
@@ -325,7 +325,7 @@ static void rtl_ax_rx_pe_drain(struct rtl_ax_rx *rx)
 {
 	u8 *mailbox = rx->rpq_memory + 0x2000;
 	u32 consumer = get_unaligned_le32(mailbox + 296);
-	u32 budget = 64;
+	u32 budget = 256;
 
 	while (budget-- && consumer != get_unaligned_le32(mailbox + 292)) {
 		struct rtl_ax_rx_packet packet = {.pe_completed = true};
@@ -350,7 +350,6 @@ static void rtl_ax_rx_pe_deliver(struct rtl_ax_rx *rx, unsigned int work)
 	u8 *buffer = payload.data;
 	int ret;
 
-	rtl_ax_rx_uplink_sync(rx);
 	dma_sync_single_for_cpu(rx->pe_device, dma, queue->buffer_bytes, DMA_BIDIRECTIONAL);
 	ret = rtl_ax_receive_packet(buffer, queue->buffer_bytes, &packet);
 	if (!ret) {
@@ -369,7 +368,10 @@ static void rtl_ax_rx_pe_rxq_drain(struct rtl_ax_rx *rx)
 {
 	u8 *mailbox = rx->pe.memory + 0x2000;
 	u32 consumer = get_unaligned_le32(mailbox + 380);
-	u32 budget = 64;
+	u32 budget = 256;
+
+	if (consumer != get_unaligned_le32(mailbox + 376))
+		rtl_ax_rx_uplink_sync(rx);
 
 	while (budget-- && consumer != get_unaligned_le32(mailbox + 376)) {
 		dma_rmb();
@@ -430,7 +432,7 @@ void rtl_ax_rx_pe_event_ack(struct rtl_ax_rx *rx)
 
 void rtl_ax_rx_pe_wake(struct rtl_ax_rx *rx)
 {
-	if (READ_ONCE(rx->running)) mod_delayed_work(system_wq, &rx->work, 0);
+	if (READ_ONCE(rx->running)) mod_delayed_work(system_highpri_wq, &rx->work, 0);
 }
 
 int rtl_ax_rx_pe_rpq_start(struct rtl_ax_rx *rx, void *tx_memory, u32 tx_dma,
@@ -670,7 +672,7 @@ static void rtl_ax_rx_work(struct work_struct *work)
 		 * unready DMA tag. A later RDU must reach the IRQ handler. */
 		rx->io->write32(rx->io->ctx, 0x30b0, RTL_AX_IRQ_INDICATION);
 		if (retry)
-			mod_delayed_work(system_wq, &rx->work, 0);
+			mod_delayed_work(system_highpri_wq, &rx->work, 0);
 	}
 	spin_unlock_irqrestore(&rx->irq_lock, flags);
 }
@@ -710,7 +712,7 @@ static irqreturn_t rtl_ax_rx_interrupt(int irq, void *context)
 	if (pending & BIT(19)) rx->queues[0].unavailable++;
 	if (pending & BIT(20)) rx->queues[1].unavailable++;
 	rx->interrupts++;
-	mod_delayed_work(system_wq, &rx->work, 0);
+	mod_delayed_work(system_highpri_wq, &rx->work, 0);
 	spin_unlock_irqrestore(&rx->irq_lock, flags);
 	return IRQ_HANDLED;
 }
@@ -756,7 +758,7 @@ void rtl_ax_rx_open(struct rtl_ax_rx *rx)
 	io->write32(io->ctx, 0x30b0, RTL_AX_IRQ_INDICATION);
 	spin_unlock_irqrestore(&rx->irq_lock, flags);
 	/* Drain C2H already queued during WCPU/MAC startup as well. */
-	mod_delayed_work(system_wq, &rx->work, 0);
+	mod_delayed_work(system_highpri_wq, &rx->work, 0);
 }
 
 void rtl_ax_rx_close(struct rtl_ax_rx *rx)

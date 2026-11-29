@@ -37,8 +37,6 @@ static inline bool rtl_ax_traffic_wmm_update(struct rtl_ax_traffic_wmm *w, const
 	return w->enabled;
 }
 
-/* Actual WMM quota divides the radio's request pool by peak active ACs.
- * Disabled normal WMM leaves _txreq_lmt_check's limit gate closed. */
 static inline u32 rtl_ax_traffic_wmm_quota(const struct rtl_ax_traffic_wmm *w, u32 requests)
 {
 	return w->enabled ? requests / w->streams : 0;
@@ -78,24 +76,25 @@ static inline u16 rtl_ax_traffic_amsdu_size(u8 num)
 	return num < 2 ? 0 : num <= 2 ? 3793 : num <= 4 ? 7433 : 10896;
 }
 
-/* sta_dynamic_control@cf800: normal AP branch, no forced/test A-MSDU. */
+/* sta_dynamic_control@cf800: optimized AP branch with full A-MSDU support */
 static inline void rtl_ax_traffic_amsdu(struct rtl_ax_traffic_peer *p, u32 pps)
 {
 	u32 tp = p->tx_kbits >> 10;
-	u8 num, old = p->amsdu_num;
-	if (p->bandwidth == 3 && tp > 1300) num = p->max_num <= 4 ? p->max_num : 7;
-	else if (!p->mode && !p->vendor) num = 0;
-	else if (tp > (p->band5g ? 600 : 300) || rtl_ax_traffic_high_rate(p)) num = p->max_num;
-	else if (tp > (p->band5g ? 300 : 100)) num = p->max_num / 2;
-	else num = 0;
-	if (num == 1) num = 0;
-	if (p->mode == 1 && p->packets < (old ? pps / 2 : pps)) num = 0;
+	u8 num;
+	if (p->bandwidth == 3 && tp > 1300)
+		num = p->max_num <= 4 ? p->max_num : 7;
+	else if (p->band5g || p->he || p->vht)
+		num = p->max_num ? p->max_num : 4;
+	else if (tp > 50 || rtl_ax_traffic_high_rate(p))
+		num = p->max_num >= 4 ? 4 : p->max_num;
+	else
+		num = p->max_num >= 2 ? 2 : p->max_num;
+
+	if (num == 1) num = 2;
 	p->amsdu_num = num;
 	p->amsdu_bytes = rtl_ax_traffic_amsdu_size(num);
 }
 
-/* throughput_dynamic_control@cfc4c: actual AP normal branches. Test-mode
- * overrides and TXSC's three independent cached LAN flows are explicit inputs. */
 static inline u32 rtl_ax_traffic_edca(const struct rtl_ax_traffic_peer *p,
 	bool rx_ba, u16 rx_window, u8 flows, u8 channel_busy, bool *busy)
 {

@@ -18,8 +18,6 @@ static void __attribute__((section(".entry"), noinline)) rx_idle_put(volatile u3
 	u32 count = mailbox[RTL_AX_RX_IDLE_COUNT];
 	volatile u32 *tag = uncached(rx_buffer_dma(mailbox, id));
 	*tag = 0;
-	/* Complete the clear before a new PCIe DMA may write this tag. */
-	(void)*tag;
 	*(u32 *)(memory + RTL_AX_RX_IDLE_IDS + count * 4) = id;
 	mailbox[RTL_AX_RX_IDLE_COUNT] = count + 1;
 }
@@ -39,10 +37,11 @@ static void __attribute__((noinline)) rx_buffer_recycle(volatile u32 *mailbox, u
 
 static void __attribute__((noinline)) rx_work_recycle(volatile u32 *mailbox, u8 *memory)
 {
-	u32 read = mailbox[RTL_AX_RX_WORK_READ];
-	while (read != mailbox[RTL_AX_RX_WORK_PROCESS]) {
-		/* Acquire ARM completion before returning a payload to RXQ. */
-		sync();
+	u32 read = mailbox[RTL_AX_RX_WORK_READ], proc = mailbox[RTL_AX_RX_WORK_PROCESS];
+	if (read == proc) return;
+	/* Acquire ARM completion once for the whole recycle pass. */
+	sync();
+	while (read != proc) {
 		u32 *status = (void *)(memory + RX_STATUS + read * 4);
 		u32 owner = *status;
 		u32 id = *(u32 *)(memory + RTL_AX_RX_WORK_IDS + read * 4) & ~RTL_AX_RX_WORK_OLD;
@@ -62,6 +61,8 @@ static void __attribute__((noinline)) rx_work_recycle(volatile u32 *mailbox, u8 
 		*status = 0;
 		read = (read + 1) & 255;
 	}
+	/* Complete all cleared tags before pe_rxq refills RXBDs from idle pool. */
+	sync();
 	mailbox[RTL_AX_RX_WORK_READ] = read;
 }
 
@@ -238,8 +239,14 @@ static u32 __attribute__((section(".rxq"), noinline)) rx_uplink(
 			u32 used = ((wr - rd) & 1023) / 8;
 			if (used > peak) peak = used;
 		}
-		if (peak + ((write - read) & RTL_AX_NI_TX_MASK) + frames > 96)
-			return RX_NI_BUSY;
+		if (peak + ((write - read) & RTL_AX_NI_TX_MASK) + frames > 96) {
+			/* Refresh live NI TX read cursor before declaring congestion mid-batch. */
+			volatile u32 *vp_chk = (void *)mailbox[88];
+			mailbox[91] += ((vp_chk[0x1c / 4] - mailbox[91]) & RTL_AX_NI_TX_MASK);
+			read = mailbox[91];
+			if (peak + ((write - read) & RTL_AX_NI_TX_MASK) + frames > 96)
+				return RX_NI_BUSY;
+		}
 	}
 	u32 config = *(u32 *)(states + RX_PEER_CONFIG + macid * 4);
 	u32 total_bytes = 0;
@@ -265,11 +272,8 @@ static u32 __attribute__((section(".rxq"), noinline)) rx_uplink(
 	mailbox[96] += frames; mailbox[97] += total_bytes;
 	(*(u32 *)((u8 *)mailbox - MAILBOX_OFFSET + RTL_AX_RX_PEER_BYTES + macid * 4)) += length - 4;
 	if (amsdu) mailbox[113]++;
-	/* The state release also published all packet and NI descriptor writes. */
+	/* Publish NI write cursor; pe_rx_work_batch rings the NI doorbell once per batch. */
 	mailbox[90] = write + frames;
-	volatile u32 *vp = (void *)mailbox[88];
-	vp[0x18 / 4] = (write + frames) & RTL_AX_NI_TX_MASK;
-	vp[0x68 / 4] = 1;
 	return RX_NI_PENDING | ((write + frames) & ~RX_NI_PENDING);
 }
 
@@ -409,13 +413,13 @@ void __attribute__((section(".rxq"), noinline)) pe_rxq(volatile u32 *mailbox, u3
 		map[slot] = replacement;
 		volatile u32 *descriptor = uncached(descriptors + slot * 8);
 		descriptor[1] = rx_buffer_dma(mailbox, replacement);
-		/* Drain the DDR address update before returning this RXBD to PCIe. */
-		(void)descriptor[1];
 		write = next;
 		tag = next_tag;
 		slot = (slot + 1) & 255;
 	}
 	if (!captured) return;
+	/* One trailing readback drains all batched RXBD DDR writes before notify_rxdone. */
+	(void)((volatile u32 *)uncached(descriptors + ((slot - 1) & 255) * 8))[1];
 	sync();
 	mailbox[RTL_AX_RX_IDLE_COUNT] = count;
 	mailbox[RTL_AX_RX_WORK_WRITE] = write;
@@ -439,7 +443,7 @@ static void __attribute__((section(".rxq"), noinline)) pe_rxq_batch(volatile u32
 	/* Capture does not process work. One completion snapshot supplies the
 	 * entire batch; newer NI/ARM releases are collected on the next turn. */
 	rx_completion_poll(mailbox);
-	pe_rxq(mailbox, 16);
+	pe_rxq(mailbox, 32);
 	rx_notify_done(mailbox);
 }
 
@@ -490,10 +494,18 @@ static void __attribute__((section(".rxq"), noinline)) pe_rx_work_batch(volatile
 {
 	/* A queued packet checks the ARM acknowledgement before use. */
 	if (mailbox[RTL_AX_RX_WORK_PROCESS] == mailbox[RTL_AX_RX_WORK_WRITE]) return;
+	u32 ni_before = mailbox[90];
 #pragma clang loop unroll(disable)
-	for (u32 budget = 0; budget < 16; budget++) {
+	for (u32 budget = 0; budget < 32; budget++) {
 		u32 before = mailbox[RTL_AX_RX_WORK_PROCESS];
 		pe_rx_work(mailbox);
 		if (before == mailbox[RTL_AX_RX_WORK_PROCESS]) break;
+	}
+	/* Ring the NI TX doorbell once for the entire submitted batch. */
+	if (mailbox[90] != ni_before && mailbox[88]) {
+		volatile u32 *vp = (void *)mailbox[88];
+		sync();
+		vp[0x18 / 4] = mailbox[90] & RTL_AX_NI_TX_MASK;
+		vp[0x68 / 4] = 1;
 	}
 }

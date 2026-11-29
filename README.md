@@ -1,37 +1,57 @@
-<h1 align="center">PonWRT · TYFZA1</h1>
+<h1 align="center">PonWRT · TYFZA1-FTTR</h1>
 
 <p align="center">
-  天翼 TYFZA1 的 OpenWrt 固件<br>
-  PON 光口 · 双频 Wi-Fi 6 · 硬件加速
+  天翼 TYFZA1 的 OpenWrt 固件（FTTR 2.5G 主光猫 OLT 增强版）<br>
+  PON 上联 · FTTR 2.5G 主光猫（16 槽位）· 双频 Wi-Fi 6 · PE 硬件加速
 </p>
 
 <p align="center">
-  <a href="https://github.com/LeoooChen/PonWRT-TYFZA1/releases"><img src="https://img.shields.io/github/v/release/LeoooChen/PonWRT-TYFZA1?include_prereleases&amp;label=release&amp;color=0f766e" alt="最新版本"></a>
-  <a href="https://github.com/LeoooChen/PonWRT-TYFZA1/actions/workflows/build-release.yml"><img src="https://img.shields.io/github/actions/workflow/status/LeoooChen/PonWRT-TYFZA1/build-release.yml?label=build" alt="固件构建"></a>
+  <a href="https://github.com/fengUi/PonWRT-TYFZA1-FTTR/releases"><img src="https://img.shields.io/github/v/release/fengUi/PonWRT-TYFZA1-FTTR?include_prereleases&amp;label=release&amp;color=0f766e" alt="最新版本"></a>
+  <a href="https://github.com/fengUi/PonWRT-TYFZA1-FTTR/actions/workflows/build-release.yml"><img src="https://img.shields.io/github/actions/workflow/status/fengUi/PonWRT-TYFZA1-FTTR/build-release.yml?label=build" alt="固件构建"></a>
   <a href="COPYING"><img src="https://img.shields.io/badge/license-GPL--2.0-blue" alt="GPL-2.0"></a>
 </p>
 
 <p align="center">
+  <a href="#项目说明与致谢">项目说明</a> ·
+  <a href="#fttr-主光猫olt与-wi-fi-6-优化">FTTR 与优化</a> ·
   <a href="#下载固件">下载固件</a> ·
   <a href="#刷入">刷入指南</a> ·
   <a href="#wi-fi-硬件加速">Wi-Fi 硬件加速</a> ·
   <a href="RELEASE_NOTES.md">更新日志</a> ·
-  <a href="https://github.com/LeoooChen/PonWRT-TYFZA1/issues">问题反馈</a>
+  <a href="https://github.com/fengUi/PonWRT-TYFZA1-FTTR/issues">问题反馈</a>
 </p>
 
-## 关于项目
+## 项目说明与致谢
 
-PonWRT-TYFZA1 是面向天翼 TYFZA1 光猫的 OpenWrt 适配项目。设备采用 Realtek RTL9617C 四核 Cortex-A55，固件基于 Linux 6.18.55。
+> **重要声明**：本项目基于 **[LeoooChen/PonWRT-TYFZA1](https://github.com/LeoooChen/PonWRT-TYFZA1)** 进行二次开发与功能增强，完整保留了上游在 RTL9617C 平台上的 Linux 6.18.55 移植、10G-EPON / XG-PON 线路认证、双 PE 硬件加速、原生 U-Boot / UBI 存储迁移及原厂校准数据保留等核心能力。向原作者 **LeoooChen** 及所有上游贡献者致谢！
+>
+> 同时，本项目 FTTR 主光猫后端的多平台架构与 LuCI 界面参考并适配了 **[LazuliKao/openwrt-fttr](https://github.com/LazuliKao/openwrt-fttr)** 与 **[LazuliKao/luci-app-fttr](https://github.com/LazuliKao/luci-app-fttr)**。
 
-- **PON 适配**：10G-EPON、XG-PON 线路认证、业务配置和状态管理。
-- **双频无线**：2.4 GHz / 5 GHz、WPA2、Wi-Fi 6 和 160 MHz。
+PonWRT-TYFZA1-FTTR 是面向天翼 TYFZA1 光猫的 OpenWrt 适配增强项目。设备采用 Realtek RTL9617C 四核 Cortex-A55 + Cane 2.5G GPON FTTR FPGA，固件基于 Linux 6.18.55。
+
+- **PON 上联适配**：10G-EPON、XG-PON 线路认证、业务配置和状态管理（继承自 [LeoooChen/PonWRT-TYFZA1](https://github.com/LeoooChen/PonWRT-TYFZA1)）。
+- **FTTR 2.5G 主光猫（OLT）**：打通 Cane 2.5G GPON FPGA + RTL9617C Port 6 数据面，支持 16 槽位多从猫（分光器即插即用）、`ME 130` OMCI 自动编排、原生 Rust `fttrd` 守护进程与 `luci-app-fttr` 中文管理界面。
+- **双频无线与 PE0 上行优化**：2.4 GHz / 5 GHz、WPA2/WPA3、Wi-Fi 6 和 160 MHz；针对上游 [Issue #23](https://github.com/LeoooChen/PonWRT-TYFZA1/issues/23) 优化了 PE0 上行批处理与 `rtl_ax_ap` 同步路径。
 - **硬件加速**：有线与 Wi-Fi 双向硬件转发，可在 LuCI 中启用流量卸载。
-- **原生体验**：使用 LuCI 管理上网、无线和防火墙，通过 sysupgrade 升级。
-- **原厂数据保留**：启动时自动读取本机身份、光学校准和无线校准；扩容时将原厂配置与应用数据保存为两份压缩副本。
+- **原厂数据保留**：启动时自动读取本机身份、光学校准（含 `rtkoltbosa_k.bin`）和无线校准。
+
+## FTTR 主光猫（OLT）与 Wi-Fi 6 优化
+
+### 1. FTTR 2.5G 主光猫能力（预编译安装包）
+- **核心能力**：打通 TYFZA1 下联 2.5G GPON FTTR 数据面，支持 16 槽位多从猫（分光器即插即用）、从猫 OMCI 自动编排（兼容 Realtek `TYFCA1` 等主流从光猫）、内置 TR-069 ACS 配置/Wi-Fi 自动同步、原版简体中文 `luci-app-fttr` 界面、冷/热重启自动拉起及指示灯状态修正。
+- **安装方式**：FTTR 主光猫组件以**预编译二进制安装包**形式提供，位于 [prebuilt/](prebuilt/) 目录（校验见 [prebuilt/SHA256SUMS](prebuilt/SHA256SUMS)）。刷入本固件后，将 `.ipk` 上传至光猫 `/tmp/` 执行安装即可：
+  ```sh
+  opkg install /tmp/tyfza1-fttr-olt_2026.11.29-5_aarch64_cortex-a53.ipk
+  # 或在支持 apk 的版本中直接解压安装：
+  tar -xzf /tmp/tyfza1-fttr-olt_2026.11.29-5_aarch64_cortex-a53.ipk -C /tmp && tar -xzf /tmp/data.tar.gz -C / && /etc/init.d/fttr-olt enable && /etc/init.d/fttr-olt restart
+  ```
+
+### 2. Wi-Fi 6 上行 PE0 吞吐优化
+- 针对上游 [Issue #23](https://github.com/LeoooChen/PonWRT-TYFZA1/issues/23) 中 PE0 上行处理段饱和问题，优化了 [rtl9617c-radio-uplink.h](port/pe/rtl9617c-radio-uplink.h)（消除循环内逐包 `sync()` 与阻塞式 uncached DDR 回读、合并每批单次 NI doorbell、批内刷新 `vp[0x1c]`、单批预算提升至 32）与 [rx.c](port/overlay/target/linux/rtl9617c/files-6.18/drivers/net/wireless/realtek/rtl_ax_ap/rx.c)（慢路径 `rtl_ax_rx_uplink_sync` 改为批次前单次同步）。
 
 ## 下载固件
 
-前往 **[Releases](https://github.com/LeoooChen/PonWRT-TYFZA1/releases)** 下载适用于原生 U-Boot 的固件，版本变化见 [更新日志](RELEASE_NOTES.md)。
+前往 **[Releases](https://github.com/fengUi/PonWRT-TYFZA1-FTTR/releases)** 下载适用于原生 U-Boot 的固件，版本变化见 [更新日志](RELEASE_NOTES.md)。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -175,6 +195,8 @@ sh scripts/package_release.sh sources/openwrt artifacts/release
 
 ## 致谢与许可
 
-感谢 [OpenWrt](https://github.com/openwrt/openwrt) 提供系统基础，感谢 [PonWrt](https://github.com/pbs05/ponwrt) 提供 PON 与 OpenWrt 整合、原厂数据保留和硬件转发方面的参考。OMCI 协议引擎基于其 [开源实现](https://github.com/pbs05/openwrt-pon-userspace)，RTL9617C 底层按本机原厂实现独立适配。
+- 特别感谢 **[LeoooChen/PonWRT-TYFZA1](https://github.com/LeoooChen/PonWRT-TYFZA1)**，本项目直接基于该仓库构建，继承并延续了其在 RTL9617C / TYFZA1 上的 OpenWrt 移植、PON、双 PE Wi-Fi 硬件加速与刷机生态。
+- 感谢 **[LazuliKao/openwrt-fttr](https://github.com/LazuliKao/openwrt-fttr)** 与 **[LazuliKao/luci-app-fttr](https://github.com/LazuliKao/luci-app-fttr)** 提供的多平台 FTTR 架构与原版 LuCI 界面。
+- 感谢 [OpenWrt](https://github.com/openwrt/openwrt) 提供系统基础，感谢 [PonWrt](https://github.com/pbs05/ponwrt) 提供 PON 与 OpenWrt 整合、原厂数据保留和硬件转发方面的参考。OMCI 协议引擎基于其 [开源实现](https://github.com/pbs05/openwrt-pon-userspace)，RTL9617C 底层按本机原厂实现独立适配。
 
 项目采用 [GNU GPL v2](COPYING) 许可；第三方组件及原厂设备微码遵循各自授权。

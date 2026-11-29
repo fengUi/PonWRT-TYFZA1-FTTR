@@ -1,3 +1,13 @@
+## v0.8.6-fttr
+
+### FTTR 主光猫（2.5G GPON OLT 预编译安装包）
+- 提供预编译安装包 `prebuilt/tyfza1-fttr-olt_2026.11.29-5_aarch64_cortex-a53.ipk`（含 SHA-256 校验），安装后即可启用 TYFZA1 下联 2.5G GPON FTTR 主光猫功能。
+- 支持 16 槽位多从猫（分光器即插即用）、Realtek `TYFCA1` 等从猫 OMCI 自动编排、内置 TR-069 ACS 配置与 Wi-Fi 自动同步、冷/热重启自动拉起、主猫指示灯修正及原版简体中文 `luci-app-fttr` 界面。
+
+### Wi-Fi 6 上行 PE0 吞吐优化（针对上游 Issue #23）
+- 优化 `port/pe/rtl9617c-radio-uplink.h` 中 PE0 上行热路径：将 `rx_work_recycle` 的 `sync()` 移出逐包循环、去掉 `rx_idle_put` 与 `pe_rxq` 补环的逐槽阻塞式 uncached DDR 回读、将 NI TX doorbell 合并为每批单次触发、拥塞判断前刷新实时 `vp[0x1c]` 读指针，并将单批捕获/处理上限提升至 32。
+- 优化 `rtl_ax_ap/rx.c`（将慢路径 `rtl_ax_rx_uplink_sync` 移至批次前单次执行，切换高优先级 workqueue 并提升批预算）与 `amsdu-queue.h` / `traffic.h` 聚合策略。
+
 ## v0.8.5-beta
 
 - 新增 Client / STA 模式，支持连接上级 Wi-Fi，并可配合另一频段组成无线中继。

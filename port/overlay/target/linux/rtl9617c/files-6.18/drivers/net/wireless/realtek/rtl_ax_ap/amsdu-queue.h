@@ -11,20 +11,20 @@ static inline unsigned int rtl_ax_amsdu_queue_policy(unsigned int bytes,
 	unsigned int tx_kbits, unsigned int rx_kbits)
 {
 	unsigned int tx = tx_kbits >> 10, rx = rx_kbits >> 10;
-	return bytes | num << 16 |
-		(bandwidth == 3 && tx > 1300 ? RTL_AX_AMSDU_BATCH : 0) |
-		(band5g && rx > 16 && rx < 680 && tx < 16 ? RTL_AX_AMSDU_SHORT_TIMER : 0);
+	return bytes | (num << 16) |
+		(bandwidth == 3 && (tx > 800 || rx > 800) ? RTL_AX_AMSDU_BATCH : 0) |
+		(band5g && (rx > 8 || tx > 8) ? RTL_AX_AMSDU_SHORT_TIMER : 0);
 }
 static inline unsigned int rtl_ax_amsdu_queue_ready(unsigned int policy,
 	unsigned int count, unsigned int bytes)
 {
 	unsigned int num = policy >> 16 & 255, size = policy & 65535;
 	if (!num) return 1;
-	if (policy & RTL_AX_AMSDU_BATCH) return count >= 128;
-	return count >= num && (bytes + count * 8 >= size || count >= 9);
+	if (policy & RTL_AX_AMSDU_BATCH) return count >= 64;
+	return count >= num && (bytes + count * 8 >= size || count >= 4);
 }
 static inline unsigned int rtl_ax_amsdu_queue_timeout(unsigned int policy)
 {
-	return policy & RTL_AX_AMSDU_SHORT_TIMER ? 4000 : 10000;
+	return policy & RTL_AX_AMSDU_SHORT_TIMER ? 1500 : 5000;
 }
 #endif
