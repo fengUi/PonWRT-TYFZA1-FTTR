@@ -58,7 +58,8 @@ PON 全制式光口 · 双频 Wi-Fi 6 · 双 PE 硬件加速 · 单镜像双机�
 | :--- | :--- |
 | [`fttr/openwrt-fttr/`](fttr/openwrt-fttr) | 纯 Rust 用户态守护进程 `fttrd` / `fttrctl` 全量源码（E-Link v3、OMCI、CWMP ACS、MQTT、管理网配置） |
 | [`fttr/tyfza1-fttr-ni/`](fttr/tyfza1-fttr-ni) | 内核数据面驱动 `tyfza1_fttr_ni.c`（静默日志版）及头文件、`Makefile` |
-| [`fttr/luci-app-fttr/`](fttr/luci-app-fttr) | LuCI 前端页面、拓扑视图、菜单/ACL 权限定义及中文翻译源码 |
+| [`fttr/luci-app-fttr/`](fttr/luci-app-fttr) | LuCI 前端编译产物（`package` 分支）、菜单/ACL 权限定义及中文翻译 |
+| [`fttr/luci-app-fttr-src/`](fttr/luci-app-fttr-src) | LuCI 前端完整 TypeScript 源码（`main` 分支） |
 | [`fttr/tyfza1-fttr-olt/`](fttr/tyfza1-fttr-olt) | OpenWrt 打包定义、`procd` 服务脚本（`fttr-olt.init`）、`rpcd` 接口与 C 诊断工具源码 |
 | [`prebuilt/`](prebuilt) | 最新预编译安装包 `tyfza1-fttr-olt_2026.11.29-6_aarch64_cortex-a53.ipk` 及 `SHA256SUMS` |
 
